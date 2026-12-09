@@ -164,10 +164,11 @@
 
     /* modal: layar penuh, tombol tutup & aksi selalu terlihat */
     /* block (bukan flex-stretch): modal ikut memanjang sesuai isi, latar tidak "habis" di tengah saat di-scroll */
-    .overlay { padding:0; display:block; overscroll-behavior:contain; }
-    .modal { border-radius:0; border:0; min-height:100%; padding:14px 12px 0; position:relative; max-width:none; }
+    /* modal = kolom setinggi layar: isi (.mbody) yang di-scroll, tombol aksi terpisah & menempel di dasar layar */
+    .overlay { padding:0; display:block; overflow:hidden; }
+    .modal { border-radius:0; border:0; height:100%; padding:0 !important; position:relative; max-width:none; display:flex; flex-direction:column; }
+    .modal .mbody { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:0 12px 10px; }
     /* gambar di atas selebar layar, tinggi mengikuti rasio asli (maks ~40% layar), info ringkas di bawahnya */
-    .modal { padding-top:0; }
     .modal .head { flex-direction:column; gap:8px; margin:0 -12px; }
     .modal .head .info { padding:0 12px; }
     .modal .head h1 { font-size:16px; line-height:1.3; margin:0 0 2px; padding-right:4px; }
@@ -189,7 +190,7 @@
     .modal table.stack tr { padding:7px 0; gap:1px 10px; }
     .modal table.ftable td:nth-child(5) { margin-top:3px; }
     .modal table.ftable select { padding:5px 8px; }
-    .modal .actions { position:sticky; bottom:0; background:var(--card); padding:8px 0 calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); margin-top:4px !important; }
+    .modal .actions { flex-shrink:0; background:var(--card); padding:8px 12px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); margin:0 !important; box-shadow:0 -6px 16px rgba(0,0,0,.35); }
     .modal .actions button { padding:8px 14px; }
     .modal .actions button:first-child { flex:1; }
   }
@@ -354,6 +355,7 @@
 
     <div class="overlay" v-if="sel" @click.self="sel = null">
       <div class="modal">
+        <div class="mbody">
         <div class="head">
           <div class="pic">
             <img class="backdrop" v-if="ver.thumb && imgMode(sel, ver.thumb) === 'show'" :src="ver.thumb.url" referrerpolicy="no-referrer" alt="" aria-hidden="true">
@@ -394,6 +396,7 @@
             <td><select v-model="f.folder"><option v-for="d in meta.folders" :value="d">{{ d }}</option></select></td>
           </tr>
         </table>
+        </div>
         <div class="row actions" style="margin-top:12px">
           <button @click="enqueueSel" :disabled="!ver.files.some(f => f.pick && !has(f))">Download yang dipilih</button>
           <button class="ghost" @click="sel = null">Tutup</button>
