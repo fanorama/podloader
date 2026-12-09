@@ -292,6 +292,7 @@ def normalize_models(data: dict, base: str) -> dict:
             "id": m["id"], "name": m.get("name", ""), "type": m.get("type"), "nsfw": bool(m.get("nsfw")),
             "creator": (m.get("creator") or {}).get("username", ""),
             "downloads": st.get("downloadCount", 0), "likes": st.get("thumbsUpCount", 0),
+            "tags": [t for t in (m.get("tags") or []) if isinstance(t, str)][:20],
             "url": f"{base}/models/{m['id']}", "thumb": versions[0]["thumb"], "versions": versions,
         })
     return {"items": items, "next": (data.get("metadata") or {}).get("nextCursor")}
@@ -299,13 +300,17 @@ def normalize_models(data: dict, base: str) -> dict:
 
 @app.get("/api/browse")
 async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded", period: str = "AllTime",
-                 base_model: str = "", nsfw: bool = False, site: str = "com", cursor: str = ""):
+                 base_model: str = "", nsfw: bool = False, site: str = "com", cursor: str = "", tag: str = ""):
     if site not in ("com", "red"):
         raise HTTPException(400, "site tidak valid")
     base = f"https://civitai.{site}"
     params: dict = {"limit": 24, "sort": sort if sort in BROWSE_SORTS else "Most Downloaded", "nsfw": str(nsfw).lower()}
-    query = query.strip()
-    if query:
+    query, tag = query.strip(), tag.strip()[:100]
+    if tag:
+        params["tag"] = tag  # tag tidak bisa digabung dengan pencarian teks (query kosong -> 0 hasil)
+        if period in BROWSE_PERIODS:
+            params["period"] = period
+    elif query:
         params["query"] = query  # pencarian teks tidak mendukung filter period
     elif period in BROWSE_PERIODS:
         params["period"] = period

@@ -38,6 +38,11 @@
   .sens { filter:blur(6px); user-select:none; }
   /* blur default, jelas saat kursor di atasnya (fokus / unfokus) */
   .sens, img.blur { transition:filter .25s ease, transform .25s ease; }
+  .catbar { display:flex; gap:6px; flex-wrap:wrap; }
+  .cat { background:#2a2f3a; color:var(--text); border:0; border-radius:4px; padding:6px 12px; font-size:12px; font-weight:600; text-transform:uppercase; cursor:pointer; }
+  .cat:hover { background:#353b49; } .cat.on { background:#3b6fd4; color:#fff; }
+  .tagchips { max-height:78px; overflow-y:auto; margin:8px 0 0; } .tagchips.open { max-height:200px; }
+  .hov .chip:hover .sens { filter:none; }
   .hov .mcard:hover .sens, .hov .lrow:hover .sens, .hov tr:hover .sens, .hov .modal .sens:hover { filter:none; }
   .hov .mcard:hover img.blur, .hov .lrow:hover img.blur, .hov .modal .pic:hover img.blur { filter:none; transform:none; }
   .eye { position:absolute; bottom:6px; right:6px; background:rgba(0,0,0,.65); border:0; color:#fff; padding:2px 8px; border-radius:10px; font-size:13px; cursor:pointer; }
@@ -121,7 +126,7 @@
 
     <div class="card" v-if="tab === 'browse'">
       <form class="row" @submit.prevent="search()">
-        <input class="url" v-model="bq.query" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
+        <input class="url" v-model="bq.query" @input="bq.tag = ''" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
         <button :disabled="browse.loading">Cari</button>
       </form>
       <div class="row filters" style="margin-top:8px">
@@ -142,6 +147,24 @@
         </select>
         <select v-model="bq.site" @change="search()"><option value="com">civitai.com</option><option value="red">civitai.red</option></select>
         <label title="Sertakan model NSFW di hasil pencarian"><input type="checkbox" v-model="bq.nsfw" @change="search()"> Cari NSFW</label>
+      </div>
+      <div class="catbar" style="margin-top:10px">
+        <button class="cat" :class="{on: !bq.tag}" @click="setTag('')">All</button>
+        <button class="cat" v-for="c in categories" :key="c" :class="{on: bq.tag === c}" @click="setTag(c)">{{ c }}</button>
+      </div>
+      <div class="tagbar" style="margin-top:10px">
+        <div class="row">
+          <input v-model="tags.q" @input="tagSearch" placeholder="Cari tag (mis. anime, character, poses)..." style="flex:1; min-width:200px">
+          <span class="muted" v-if="bq.tag">Tag aktif:</span>
+          <button class="chip on" v-if="bq.tag" @click="setTag('')" title="Hapus filter tag"><span :class="{sens: prefs.privacy}">{{ bq.tag }}</span> ✕</button>
+          <button class="ghost" v-if="tags.popular.length" @click="tags.more = !tags.more">Tag populer {{ tags.more ? '▴' : '▾' }}</button>
+        </div>
+        <div class="chips tagchips open" v-if="tags.q.trim() || tags.more">
+          <button class="chip" v-for="t in shownTags" :key="t" :class="{on: bq.tag === t}" @click="setTag(t)"><span :class="{sens: prefs.privacy}">{{ t }}</span></button>
+          <span class="muted" v-if="tags.q.trim() && !shownTags.length">Tag tidak ditemukan.</span>
+        </div>
+        <p class="muted" v-if="tags.err">{{ tags.err }}</p>
+        <p class="muted" v-if="bq.tag">Tag tidak bisa digabung dengan kata kunci (batasan API Civitai). Mengetik kata kunci akan menghapus tag.</p>
       </div>
       <div class="row filters" style="margin-top:8px; justify-content:space-between">
         <div class="row">
@@ -219,6 +242,7 @@
             <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ sel.creator || '?' }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
             <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
             <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
+            <div class="chips" style="max-height:none; margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
           </div>
           <div><button class="ghost" @click="sel = null">✕</button></div>
         </div>
@@ -299,13 +323,17 @@ async function api(path, opts = {}) {
 createApp({
   data: () => ({ authed: false, pw: '', loginErr: '', url: '', busy: false, resolveErr: '', found: null, addMsg: '',
                  jobs: [], lib: {}, meta: { folders: [] }, tab: 'browse', filter: '', timer: null, prefs: loadPrefs(), revealed: new Set(), views: [['grid', '▦ Grid'], ['list', '☰ List'], ['table', '▤ Tabel']],
-                 bq: { query: '', types: '', base_model: '', sort: 'Most Downloaded', period: 'AllTime', site: 'com', nsfw: false },
+                 bq: { query: '', tag: '', types: '', base_model: '', sort: 'Most Downloaded', period: 'AllTime', site: 'com', nsfw: false },
+                 tags: { popular: [], found: [], q: '', more: false, err: '' }, again: false,
+                 // kategori yang sama dengan baris filter di Civitai (urutan sama)
+                 categories: ['character', 'style', 'concept', 'clothing', 'base model', 'background', 'tool', 'poses', 'assets', 'vehicle', 'buildings', 'objects', 'action', 'animal'],
                  browse: { items: [], next: null, loading: false, err: '' }, searched: false, sel: null, verIdx: 0,
                  browseTypes: [['Checkpoint','Checkpoint'],['LORA','LoRA'],['LoCon','LyCORIS'],['DoRA','DoRA'],['TextualInversion','Embedding'],
                                ['Controlnet','ControlNet'],['VAE','VAE'],['Upscaler','Upscaler'],['Hypernetwork','Hypernetwork'],['MotionModule','Motion']],
                  baseModels: ['SD 1.5','SDXL 1.0','Pony','Illustrious','NoobAI','Flux.1 D','Flux.1 S','Flux.1 Krea','SD 3.5','Qwen','ZImageTurbo','HiDream','Chroma','Wan Video 14B t2v'] }),
   computed: {
     activeCount() { return this.jobs.filter(j => ['queued', 'downloading', 'verifying'].includes(j.status)).length; },
+    shownTags() { return this.tags.q.trim() ? this.tags.found : this.tags.popular; },
     ver() { return this.sel ? this.sel.versions[this.verIdx] : {}; },
     libNames() { return new Set((this.lib.items || []).map(m => m.folder + '/' + m.name)); },
     libFiltered() { const f = this.filter.toLowerCase(); return (this.lib.items || []).filter(m => (m.name + m.folder).toLowerCase().includes(f)); },
@@ -321,6 +349,7 @@ createApp({
       try { this.meta = await api('/api/meta'); this.authed = true; } catch (e) { this.authed = false; return; }
       this.loadLib(); this.poll();
       if (this.tab === 'browse' && !this.browse.items.length) this.search();
+      this.loadTags();
       clearInterval(this.timer); this.timer = setInterval(this.poll, 2000);
     },
     async poll() {
@@ -359,10 +388,48 @@ createApp({
     primarySize(m) { return (m.versions[0].files[0] || {}).size; },
     compact(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n); },
     has(f) { return this.libNames.has(f.folder + '/' + f.name); },
+    // Daftar tag = tag populer Civitai (urutan sama dengan situs), tanpa karakter tak terlihat & duplikat
+    cleanTags(items) {
+      const seen = new Set(), out = [];
+      for (const t of items || []) {
+        const n = (t.name || '').trim();
+        if (!n || seen.has(n) || [...n].some(c => { const k = c.codePointAt(0); return (k >= 0x200b && k <= 0x200f) || k === 0xfeff; })) continue;
+        seen.add(n); out.push(n);
+      }
+      return out;
+    },
+    async loadTags() {
+      try {
+        const c = JSON.parse(localStorage.getItem('podloader.tags') || 'null');
+        if (c && Date.now() - c.t < 864e5 && c.items.length) { this.tags.popular = c.items; return; }
+      } catch (e) {}
+      try {
+        const r = await fetch('https://civitai.com/api/v1/tags?limit=100', { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        this.tags.popular = this.cleanTags((await r.json()).items);
+        try { localStorage.setItem('podloader.tags', JSON.stringify({ t: Date.now(), items: this.tags.popular })); } catch (e) {}
+      } catch (e) { this.tags.err = 'Daftar tag tidak termuat (' + e.message + ')'; }
+    },
+    tagSearch() {
+      clearTimeout(this.tagTimer);
+      const q = this.tags.q.trim();
+      if (!q) { this.tags.found = []; return; }
+      this.tagTimer = setTimeout(async () => {
+        try {
+          const r = await fetch('https://civitai.com/api/v1/tags?limit=30&query=' + encodeURIComponent(q), { credentials: 'omit', referrerPolicy: 'no-referrer' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const found = this.cleanTags((await r.json()).items);
+          if (q === this.tags.q.trim()) this.tags.found = found;
+        } catch (e) { this.tags.found = []; }
+      }, 300);
+    },
+    setTag(t) { this.bq.tag = t; if (t) this.bq.query = ''; this.search(); },
+    pickTag(t) { this.sel = null; this.tab = 'browse'; this.setTag(t); },
     async browseDirect(more) {
       const q = this.bq, cursor = more ? this.browse.next : null;
       const p = new URLSearchParams({ limit: 24, sort: q.sort, nsfw: q.nsfw });
-      if (q.query.trim()) p.set('query', q.query.trim()); else p.set('period', q.period);  // query tidak bisa dengan period
+      if (q.tag) { p.set('tag', q.tag); p.set('period', q.period); }  // tag tidak bisa digabung dengan query
+      else if (q.query.trim()) p.set('query', q.query.trim()); else p.set('period', q.period);  // query tidak bisa dengan period
       if (q.types) p.set('types', q.types);
       if (q.base_model) p.set('baseModels', q.base_model);
       if (cursor) p.set('cursor', cursor);
@@ -375,7 +442,7 @@ createApp({
       } finally { clearTimeout(t); }
       // buang field besar yang tidak dipakai sebelum dikirim ke server untuk dinormalisasi
       data.items = (data.items || []).map(m => ({
-        id: m.id, name: m.name, type: m.type, nsfw: m.nsfw, stats: m.stats, creator: m.creator && { username: m.creator.username },
+        id: m.id, name: m.name, type: m.type, nsfw: m.nsfw, stats: m.stats, tags: m.tags, creator: m.creator && { username: m.creator.username },
         modelVersions: (m.modelVersions || []).map(v => ({ id: v.id, name: v.name, baseModel: v.baseModel, publishedAt: v.publishedAt,
           availability: v.availability, trainedWords: v.trainedWords, images: (v.images || []).slice(0, 1), files: v.files, downloadUrl: v.downloadUrl })),
       }));
@@ -388,7 +455,7 @@ createApp({
       return api('/api/browse?' + p);
     },
     async search(more = false) {
-      if (this.browse.loading) return;
+      if (this.browse.loading) { if (!more) this.again = true; return; }
       const b = this.browse;
       b.loading = true; b.err = '';
       if (!more) { b.items = []; b.next = null; }
@@ -406,6 +473,7 @@ createApp({
         this.searched = true;
       } catch (e) { b.err = e.message; }
       b.loading = false;
+      if (this.again) { this.again = false; return this.search(); }
     },
     openModel(m) { m.versions.forEach(v => v.files.forEach((f, i) => { if (f.pick === undefined) f.pick = i === 0; })); this.sel = m; this.verIdx = 0; this.addMsg = ''; },
     async enqueueSel() {
