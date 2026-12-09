@@ -153,6 +153,28 @@ def guess_folder(name: str, civ_type: str | None = None) -> str:
     return "checkpoints"
 
 
+def civitai_files(raw_files: list, ctype: str | None, base: str, vid, want_file: str | None = None) -> list:
+    """Ubah daftar file Civitai ke format PodLoader (dipakai resolve & browse)."""
+    files = []
+    for f in raw_files:
+        if want_file and str(f.get("id")) != want_file:
+            continue
+        meta = f.get("metadata") or {}
+        label = " ".join(str(x) for x in [meta.get("fp"), meta.get("size"), meta.get("format")] if x)
+        files.append({
+            "name": f["name"],
+            "size": int((f.get("sizeKB") or 0) * 1024),
+            "url": f.get("downloadUrl") or f"{base}/api/download/models/{vid}",
+            "folder": guess_folder(f["name"], ctype),
+            "sha256": ((f.get("hashes") or {}).get("SHA256") or "").lower(),
+            "label": label + (" (primary)" if f.get("primary") else ""),
+            "type": f.get("type"),
+        })
+    # file non-model (training data dll) ke bawah
+    files.sort(key=lambda x: x["type"] != "Model")
+    return files
+
+
 async def resolve(url: str) -> dict:
     """Kembalikan {source, title, files:[{name,size,url,folder,sha256,label}]}."""
     url = url.strip()
@@ -181,24 +203,7 @@ async def resolve(url: str) -> dict:
                 raise HTTPException(r.status_code, f"Civitai API: {r.text[:200]}")
             v = r.json()
             ctype = (v.get("model") or {}).get("type")
-            want_file = q.get("fileId", [None])[0]
-            files = []
-            for f in v.get("files", []):
-                if want_file and str(f.get("id")) != want_file:
-                    continue
-                meta = f.get("metadata") or {}
-                label = " ".join(str(x) for x in [meta.get("fp"), meta.get("size"), meta.get("format")] if x)
-                files.append({
-                    "name": f["name"],
-                    "size": int((f.get("sizeKB") or 0) * 1024),
-                    "url": f.get("downloadUrl") or f"{base}/api/download/models/{vid}",
-                    "folder": guess_folder(f["name"], ctype),
-                    "sha256": ((f.get("hashes") or {}).get("SHA256") or "").lower(),
-                    "label": label + (" (primary)" if f.get("primary") else ""),
-                    "type": f.get("type"),
-                })
-            # file non-model (training data dll) ke bawah
-            files.sort(key=lambda x: x["type"] != "Model")
+            files = civitai_files(v.get("files", []), ctype, base, vid, q.get("fileId", [None])[0])
             title = f"{(v.get('model') or {}).get('name', '')} — {v.get('name', '')} [{ctype} · {v.get('baseModel', '')}]"
             return {"source": "civitai", "title": title, "files": files}
 
@@ -246,6 +251,74 @@ async def api_resolve(request: Request):
         return await resolve(body.get("url", ""))
     except httpx.HTTPError as e:
         raise HTTPException(502, f"Gagal ambil metadata: {e}")
+
+
+# ---------- browse Civitai ----------
+BROWSE_TYPES = {"Checkpoint", "LORA", "LoCon", "DoRA", "TextualInversion", "Hypernetwork",
+                "Controlnet", "Upscaler", "VAE", "MotionModule", "Poses", "Wildcards", "Other"}
+BROWSE_SORTS = {"Highest Rated", "Most Downloaded", "Newest"}
+BROWSE_PERIODS = {"AllTime", "Year", "Month", "Week", "Day"}
+
+
+def thumb_url(img: dict | None) -> dict | None:
+    """URL thumbnail kecil dari CDN Civitai (video -> frame diam)."""
+    if not img or not img.get("url"):
+        return None
+    opts = "anim=false,width=450" if img.get("type") == "video" else "width=450"
+    url = re.sub(r"/(original=true|width=\d+)/", f"/{opts}/", img["url"], count=1)
+    return {"url": url, "nsfw": (img.get("nsfwLevel") or 1) > 2,
+            "w": img.get("width"), "h": img.get("height")}
+
+
+@app.get("/api/browse")
+async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded", period: str = "AllTime",
+                 base_model: str = "", nsfw: bool = False, site: str = "com", cursor: str = ""):
+    if site not in ("com", "red"):
+        raise HTTPException(400, "site tidak valid")
+    base = f"https://civitai.{site}"
+    params: dict = {"limit": 24, "sort": sort if sort in BROWSE_SORTS else "Most Downloaded", "nsfw": str(nsfw).lower()}
+    query = query.strip()
+    if query:
+        params["query"] = query  # pencarian teks tidak mendukung filter period
+    elif period in BROWSE_PERIODS:
+        params["period"] = period
+    if types in BROWSE_TYPES:
+        params["types"] = types
+    if base_model.strip():
+        params["baseModels"] = base_model.strip()
+    if cursor:
+        params["cursor"] = cursor
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+        try:
+            r = await c.get(f"{base}/api/v1/models", params=params, headers=auth_headers(base))
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"Gagal menghubungi Civitai: {e}")
+    if r.status_code != 200:
+        raise HTTPException(502, f"Civitai API {r.status_code}: {r.text[:200]}")
+    data = r.json()
+    items = []
+    for m in data.get("items", []):
+        versions = []
+        for v in m.get("modelVersions", []):
+            files = civitai_files(v.get("files", []), m.get("type"), base, v["id"])
+            if not files:
+                continue
+            versions.append({
+                "id": v["id"], "name": v.get("name", ""), "base": v.get("baseModel", ""),
+                "published": v.get("publishedAt"), "early": v.get("availability") == "EarlyAccess",
+                "words": (v.get("trainedWords") or [])[:12],
+                "thumb": thumb_url((v.get("images") or [None])[0]), "files": files,
+            })
+        if not versions:
+            continue
+        st = m.get("stats") or {}
+        items.append({
+            "id": m["id"], "name": m.get("name", ""), "type": m.get("type"), "nsfw": bool(m.get("nsfw")),
+            "creator": (m.get("creator") or {}).get("username", ""),
+            "downloads": st.get("downloadCount", 0), "likes": st.get("thumbsUpCount", 0),
+            "url": f"{base}/models/{m['id']}", "thumb": versions[0]["thumb"], "versions": versions,
+        })
+    return {"items": items, "next": (data.get("metadata") or {}).get("nextCursor")}
 
 
 # ---------- queue / worker ----------

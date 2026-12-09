@@ -28,6 +28,25 @@
   .muted { color:var(--muted); font-size:12px; } .err { color:var(--err); font-size:12px; }
   .tabs button { margin-right:6px; } .name { word-break:break-all; }
   .login { max-width:320px; margin:15vh auto; }
+  .filters select { max-width:150px; } .filters label { display:flex; gap:4px; align-items:center; color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; margin-top:14px; }
+  .mcard { background:#0c0e12; border:1px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer; display:flex; flex-direction:column; }
+  .mcard:hover { border-color:var(--acc); }
+  .thumb { position:relative; aspect-ratio:2/3; background:#12151c; overflow:hidden; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb img.blur { filter:blur(22px); transform:scale(1.15); }
+  .thumb .noimg { height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
+  .badge { position:absolute; top:6px; left:6px; background:rgba(0,0,0,.7); color:#fff; font-size:11px; padding:1px 7px; border-radius:10px; }
+  .badge.r { left:auto; right:6px; background:rgba(180,40,40,.85); }
+  .mcard .info { padding:8px; font-size:12px; } .mcard .t { font-size:13px; font-weight:500; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; margin-bottom:2px; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-start; justify-content:center; padding:4vh 12px; overflow:auto; z-index:10; }
+  .modal { background:var(--card); border:1px solid var(--line); border-radius:12px; max-width:760px; width:100%; padding:18px; }
+  .modal .head { display:flex; gap:14px; }
+  .modal .pic { width:130px; flex-shrink:0; aspect-ratio:2/3; border-radius:8px; overflow:hidden; background:#12151c; position:relative; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; max-height:96px; overflow-y:auto; }
+  .chip { padding:3px 10px; border-radius:14px; border:1px solid var(--line); background:transparent; color:var(--text); font-size:12px; cursor:pointer; }
+  .chip.on { background:var(--acc); border-color:var(--acc); }
+  a { color:var(--acc); }
 </style>
 </head>
 <body>
@@ -78,8 +97,91 @@
     </div>
 
     <div class="tabs" style="margin-bottom:8px">
+      <button :class="{ghost: tab !== 'browse'}" @click="tab = 'browse'; if (!browse.items.length) search()">Browse Civitai</button>
       <button :class="{ghost: tab !== 'jobs'}" @click="tab = 'jobs'">Antrean ({{ activeCount }})</button>
       <button :class="{ghost: tab !== 'lib'}" @click="tab = 'lib'; loadLib()">Library ({{ lib.items?.length || 0 }})</button>
+    </div>
+
+    <div class="card" v-if="tab === 'browse'">
+      <form class="row" @submit.prevent="search()">
+        <input class="url" v-model="bq.query" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
+        <button :disabled="browse.loading">Cari</button>
+      </form>
+      <div class="row filters" style="margin-top:8px">
+        <select v-model="bq.types" @change="search()">
+          <option value="">Semua tipe</option>
+          <option v-for="t in browseTypes" :value="t[0]">{{ t[1] }}</option>
+        </select>
+        <select v-model="bq.base_model" @change="search()">
+          <option value="">Semua base model</option>
+          <option v-for="b in baseModels" :value="b">{{ b }}</option>
+        </select>
+        <select v-model="bq.sort" @change="search()">
+          <option>Most Downloaded</option><option>Highest Rated</option><option>Newest</option>
+        </select>
+        <select v-model="bq.period" @change="search()" :disabled="!!bq.query.trim()" :title="bq.query.trim() ? 'Periode tidak berlaku untuk pencarian teks' : ''">
+          <option value="AllTime">Semua waktu</option><option value="Year">Tahun ini</option><option value="Month">Bulan ini</option>
+          <option value="Week">Minggu ini</option><option value="Day">Hari ini</option>
+        </select>
+        <select v-model="bq.site" @change="search()"><option value="com">civitai.com</option><option value="red">civitai.red</option></select>
+        <label><input type="checkbox" v-model="bq.nsfw" @change="search()"> NSFW</label>
+      </div>
+      <p class="err" v-if="browse.err" style="margin-top:10px">{{ browse.err }}</p>
+      <p class="muted" v-if="!browse.loading && searched && !browse.items.length && !browse.err" style="margin-top:10px">Tidak ada hasil.</p>
+      <div class="grid">
+        <div class="mcard" v-for="m in browse.items" :key="m.id" @click="openModel(m)">
+          <div class="thumb">
+            <img v-if="m.thumb" :src="m.thumb.url" loading="lazy" referrerpolicy="no-referrer" :class="{blur: m.thumb.nsfw && !bq.nsfw}" @error="m.thumb = null">
+            <div v-else class="noimg">no preview</div>
+            <span class="badge">{{ m.type }}</span>
+            <span class="badge r" v-if="m.nsfw">NSFW</span>
+          </div>
+          <div class="info">
+            <div class="t">{{ m.name }}</div>
+            <div class="muted">{{ m.versions[0].base }} · ↓ {{ compact(m.downloads) }} · 👍 {{ compact(m.likes) }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px; justify-content:center">
+        <span class="muted" v-if="browse.loading">Memuat...</span>
+        <button class="ghost" v-else-if="browse.next" @click="search(true)">Muat lebih banyak</button>
+      </div>
+    </div>
+
+    <div class="overlay" v-if="sel" @click.self="sel = null">
+      <div class="modal">
+        <div class="head">
+          <div class="pic">
+            <img v-if="ver.thumb" :src="ver.thumb.url" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" :class="{blur: ver.thumb.nsfw && !bq.nsfw}" @error="ver.thumb = null">
+          </div>
+          <div style="flex:1; min-width:0">
+            <h1 style="word-break:break-word">{{ sel.name }}</h1>
+            <div class="muted">{{ sel.type }} · oleh {{ sel.creator || '?' }} · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
+            <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
+            <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
+          </div>
+          <div><button class="ghost" @click="sel = null">✕</button></div>
+        </div>
+        <div class="chips">
+          <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i">{{ v.name }}<span v-if="v.base"> · {{ v.base }}</span></button>
+        </div>
+        <p class="err" v-if="ver.early">Early Access: download bisa gagal kalau akun Civitai belum punya akses.</p>
+        <table>
+          <tr><th></th><th>File</th><th>Varian</th><th>Ukuran</th><th>Folder</th></tr>
+          <tr v-for="f in ver.files" :key="f.url + f.name">
+            <td><input type="checkbox" v-model="f.pick" :disabled="has(f)"></td>
+            <td class="name">{{ f.name }}<div class="muted" v-if="has(f)">sudah ada di library</div></td>
+            <td class="muted">{{ f.label }}</td>
+            <td class="muted">{{ fmt(f.size) }}</td>
+            <td><select v-model="f.folder"><option v-for="d in meta.folders" :value="d">{{ d }}</option></select></td>
+          </tr>
+        </table>
+        <div class="row" style="margin-top:12px">
+          <button @click="enqueueSel" :disabled="!ver.files.some(f => f.pick && !has(f))">Download yang dipilih</button>
+          <button class="ghost" @click="sel = null">Tutup</button>
+          <span class="muted" v-if="addMsg">{{ addMsg }}</span>
+        </div>
+      </div>
     </div>
 
     <div class="card" v-if="tab === 'jobs'">
@@ -124,9 +226,16 @@ async function api(path, opts = {}) {
 }
 createApp({
   data: () => ({ authed: false, pw: '', loginErr: '', url: '', busy: false, resolveErr: '', found: null, addMsg: '',
-                 jobs: [], lib: {}, meta: { folders: [] }, tab: 'jobs', filter: '', timer: null }),
+                 jobs: [], lib: {}, meta: { folders: [] }, tab: 'browse', filter: '', timer: null,
+                 bq: { query: '', types: '', base_model: '', sort: 'Most Downloaded', period: 'AllTime', site: 'com', nsfw: false },
+                 browse: { items: [], next: null, loading: false, err: '' }, searched: false, sel: null, verIdx: 0,
+                 browseTypes: [['Checkpoint','Checkpoint'],['LORA','LoRA'],['LoCon','LyCORIS'],['DoRA','DoRA'],['TextualInversion','Embedding'],
+                               ['Controlnet','ControlNet'],['VAE','VAE'],['Upscaler','Upscaler'],['Hypernetwork','Hypernetwork'],['MotionModule','Motion']],
+                 baseModels: ['SD 1.5','SDXL 1.0','Pony','Illustrious','NoobAI','Flux.1 D','Flux.1 S','Flux.1 Krea','SD 3.5','Qwen','ZImageTurbo','HiDream','Chroma','Wan Video 14B t2v'] }),
   computed: {
     activeCount() { return this.jobs.filter(j => ['queued', 'downloading', 'verifying'].includes(j.status)).length; },
+    ver() { return this.sel ? this.sel.versions[this.verIdx] : {}; },
+    libNames() { return new Set((this.lib.items || []).map(m => m.folder + '/' + m.name)); },
     libFiltered() { const f = this.filter.toLowerCase(); return (this.lib.items || []).filter(m => (m.name + m.folder).toLowerCase().includes(f)); },
   },
   methods: {
@@ -139,6 +248,7 @@ createApp({
     async boot() {
       try { this.meta = await api('/api/meta'); this.authed = true; } catch (e) { this.authed = false; return; }
       this.loadLib(); this.poll();
+      if (this.tab === 'browse' && !this.browse.items.length) this.search();
       clearInterval(this.timer); this.timer = setInterval(this.poll, 2000);
     },
     async poll() {
@@ -163,6 +273,35 @@ createApp({
         this.addMsg = skipped.length ? 'Sudah ada, dilewati: ' + skipped.join(', ') : 'Masuk antrean';
         if (!skipped.length || skipped.length < r.added.length) { this.found = null; this.url = ''; }
         this.tab = 'jobs'; this.poll();
+      } catch (e) { this.addMsg = e.message; }
+    },
+    compact(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n); },
+    has(f) { return this.libNames.has(f.folder + '/' + f.name); },
+    async search(more = false) {
+      if (this.browse.loading) return;
+      const b = this.browse;
+      b.loading = true; b.err = '';
+      if (!more) { b.items = []; b.next = null; }
+      try {
+        const p = new URLSearchParams({ ...this.bq, nsfw: this.bq.nsfw });
+        if (more && b.next) p.set('cursor', b.next);
+        for (const [k, v] of [...p]) if (v === '') p.delete(k);
+        const r = await api('/api/browse?' + p);
+        const seen = new Set(b.items.map(m => m.id));
+        b.items.push(...r.items.filter(m => !seen.has(m.id)));
+        b.next = r.next || null;
+        this.searched = true;
+      } catch (e) { b.err = e.message; }
+      b.loading = false;
+    },
+    openModel(m) { m.versions.forEach(v => v.files.forEach((f, i) => { if (f.pick === undefined) f.pick = i === 0; })); this.sel = m; this.verIdx = 0; this.addMsg = ''; },
+    async enqueueSel() {
+      try {
+        const files = this.ver.files.filter(f => f.pick && !this.has(f));
+        const r = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ files }) });
+        const skipped = r.added.filter(a => a.skipped).length;
+        this.addMsg = r.added.length - skipped + ' file masuk antrean' + (skipped ? ', ' + skipped + ' dilewati (sudah ada)' : '');
+        this.poll();
       } catch (e) { this.addMsg = e.message; }
     },
     async cancel(j) { await api('/api/jobs/' + j.id, { method: 'DELETE' }); this.poll(); },
