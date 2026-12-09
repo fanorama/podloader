@@ -73,7 +73,15 @@
   .modal .pic img { width:100%; height:100%; object-fit:cover; display:block; position:relative; }
   .modal .pic .noimg { height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
   .modal .pic .backdrop { display:none; }
-  .modal .chip { white-space:nowrap; } .modal .tchips { max-height:none; }
+  .modal .chip { white-space:nowrap; }
+  /* trigger words ala Civitai: klik untuk menyalin */
+  .trig { margin:10px 0; }
+  .trig-h { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:13px; margin-bottom:6px; }
+  .trig-h .cpall { padding:3px 10px; font-size:12px; }
+  .tws { display:flex; flex-wrap:wrap; gap:6px; max-height:220px; overflow-y:auto; }
+  .tw { display:inline-flex; align-items:flex-start; gap:8px; max-width:100%; text-align:left; background:#2a2440; color:#c4b5fd; border:1px solid #3b3260; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; line-height:1.45; }
+  .tw:hover { background:#342c52; } .tw.ok { border-color:var(--ok); color:var(--ok); }
+  .tw .tx { word-break:break-word; } .tw .ic { flex-shrink:0; opacity:.8; } .modal .tchips { max-height:none; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; max-height:96px; overflow-y:auto; }
   .chip { padding:3px 10px; border-radius:14px; border:1px solid var(--line); background:transparent; color:var(--text); font-size:12px; cursor:pointer; }
   .chip.on { background:var(--acc); border-color:var(--acc); }
@@ -357,13 +365,23 @@
             <h1 style="word-break:break-word" :class="{sens: sensText(sel)}">{{ sel.name }}</h1>
             <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ sel.creator || '?' }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
             <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
-            <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
             <div class="chips tchips" style="margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
           </div>
           <div class="x"><button class="ghost" @click="sel = null" aria-label="Tutup">✕</button></div>
         </div>
         <div class="chips">
-          <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i">{{ v.name }}<span v-if="v.base"> · {{ v.base }}</span></button>
+          <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i; copied = null">{{ v.name }}<span v-if="v.base"> · {{ v.base }}</span></button>
+        </div>
+        <div class="trig" v-if="trigWords.length">
+          <div class="trig-h">
+            <span>Trigger words</span>
+            <button class="ghost cpall" @click="copyText(trigWords.join(', '), 'all')">{{ copied === 'all' ? '✓ Tersalin' : '⧉ Salin semua' }}</button>
+          </div>
+          <div class="tws">
+            <button class="tw" v-for="(w, i) in trigWords" :key="i" :class="{ok: copied === i}" @click="copyText(w, i)" title="Klik untuk menyalin">
+              <span class="tx" :class="{sens: sensText(sel)}">{{ w }}</span><span class="ic">{{ copied === i ? '✓' : '⧉' }}</span>
+            </button>
+          </div>
         </div>
         <p class="err" v-if="ver.early">Early Access: download bisa gagal kalau akun Civitai belum punya akses.</p>
         <table class="stack ftable">
@@ -437,7 +455,7 @@ async function api(path, opts = {}) {
   return data;
 }
 createApp({
-  data: () => ({ authed: false, pw: '', loginErr: '', url: '', busy: false, resolveErr: '', found: null, addMsg: '',
+  data: () => ({ authed: false, pw: '', loginErr: '', url: '', busy: false, resolveErr: '', found: null, addMsg: '', copied: null,
                  jobs: [], lib: {}, meta: { folders: [] }, tab: 'browse', filter: '', timer: null, prefs: loadPrefs(), revealed: new Set(), views: [['grid', '▦ Grid'], ['list', '☰ List'], ['table', '▤ Tabel']],
                  bq: { query: '', tag: '', types: '', base_model: '', sort: 'Most Downloaded', period: 'AllTime', site: 'com', nsfw: false },
                  tags: { popular: [], found: [], q: '', more: false, err: '' }, again: false,
@@ -451,6 +469,7 @@ createApp({
     activeCount() { return this.jobs.filter(j => ['queued', 'downloading', 'verifying'].includes(j.status)).length; },
     shownTags() { return this.tags.q.trim() ? this.tags.found : this.tags.popular; },
     ver() { return this.sel ? this.sel.versions[this.verIdx] : {}; },
+    trigWords() { return (this.ver.words || []).map(w => String(w).trim().replace(/,\s*$/, '')).filter(Boolean); },
     libNames() { return new Set((this.lib.items || []).map(m => m.folder + '/' + m.name)); },
     libFiltered() { const f = this.filter.toLowerCase(); return (this.lib.items || []).filter(m => (m.name + m.folder).toLowerCase().includes(f)); },
   },
@@ -591,7 +610,16 @@ createApp({
       b.loading = false;
       if (this.again) { this.again = false; return this.search(); }
     },
-    openModel(m) { m.versions.forEach(v => v.files.forEach((f, i) => { if (f.pick === undefined) f.pick = i === 0; })); this.sel = m; this.verIdx = 0; this.addMsg = ''; },
+    openModel(m) { m.versions.forEach(v => v.files.forEach((f, i) => { if (f.pick === undefined) f.pick = i === 0; })); this.sel = m; this.verIdx = 0; this.addMsg = ''; this.copied = null; },
+    async copyText(text, key) {
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) {  // fallback kalau Clipboard API tidak tersedia (mis. bukan https)
+        const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+        try { document.execCommand('copy'); } finally { ta.remove(); }
+      }
+      this.copied = key; clearTimeout(this.copyTimer); this.copyTimer = setTimeout(() => { this.copied = null; }, 1500);
+    },
     async enqueueSel() {
       try {
         const files = this.ver.files.filter(f => f.pick && !this.has(f));
