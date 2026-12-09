@@ -288,14 +288,27 @@ async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded"
         params["baseModels"] = base_model.strip()
     if cursor:
         params["cursor"] = cursor
+    headers = {"Accept": "application/json", "User-Agent": "Mozilla/5.0 PodLoader", **auth_headers(base)}
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
         try:
-            r = await c.get(f"{base}/api/v1/models", params=params, headers=auth_headers(base))
+            r = await c.get(f"{base}/api/v1/models", params=params, headers=headers)
+            if r.status_code in (401, 403, 451) and "Authorization" in headers:
+                # token ditolak (atau request bertoken diblokir wilayah, 451): browsing publik tidak butuh token
+                headers.pop("Authorization")
+                r = await c.get(f"{base}/api/v1/models", params=params, headers=headers)
         except httpx.HTTPError as e:
-            raise HTTPException(502, f"Gagal menghubungi Civitai: {e}")
+            raise HTTPException(502, f"Gagal menghubungi {base}: {type(e).__name__} {e}")
+    if r.status_code == 451:
+        raise HTTPException(502, f"{base} memblokir akses dari lokasi pod ini (HTTP 451, pembatasan wilayah). "
+                                 "Pakai civitai.com, atau deploy pod di region lain.")  # sudah dicoba tanpa token juga
     if r.status_code != 200:
-        raise HTTPException(502, f"Civitai API {r.status_code}: {r.text[:200]}")
-    data = r.json()
+        body = r.text[:200].replace("\n", " ")
+        hint = " (kemungkinan diblokir Cloudflare, coba situs lain .com/.red)" if "<html" in body.lower() else ""
+        raise HTTPException(502, f"{base} membalas HTTP {r.status_code}{hint}: {body}")
+    try:
+        data = r.json()
+    except ValueError:
+        raise HTTPException(502, f"{base} membalas bukan JSON: {r.text[:120]!r}")
     items = []
     for m in data.get("items", []):
         versions = []
