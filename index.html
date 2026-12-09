@@ -220,7 +220,7 @@
 
     <div class="card" v-if="tab === 'browse'">
       <form class="row srch" @submit.prevent="search()">
-        <input class="url" v-model="bq.query" @input="bq.tag = ''" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
+        <input class="url" v-model="bq.query" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
         <button :disabled="browse.loading">Cari</button>
       </form>
       <div class="row filters fsel" style="margin-top:8px">
@@ -258,7 +258,6 @@
           <span class="muted" v-if="tags.q.trim() && !shownTags.length">Tag tidak ditemukan.</span>
         </div>
         <p class="muted" v-if="tags.err">{{ tags.err }}</p>
-        <p class="muted" v-if="bq.tag">Tag tidak bisa digabung dengan kata kunci (batasan API Civitai). Mengetik kata kunci akan menghapus tag.</p>
       </div>
       <div class="row filters vbar" style="margin-top:8px; justify-content:space-between">
         <div class="row">
@@ -517,13 +516,13 @@ createApp({
         } catch (e) { this.tags.found = []; }
       }, 300);
     },
-    setTag(t) { this.bq.tag = t; if (t) this.bq.query = ''; this.search(); },
+    setTag(t) { this.bq.tag = t; this.search(); },  // kata kunci tetap dipakai: tag + query digabung
     pickTag(t) { this.sel = null; this.tab = 'browse'; this.setTag(t); },
     async browseDirect(more) {
       const q = this.bq, cursor = more ? this.browse.next : null;
       const p = new URLSearchParams({ limit: 24, sort: q.sort, nsfw: q.nsfw });
-      if (q.tag) { p.set('tag', q.tag); p.set('period', q.period); }  // tag tidak bisa digabung dengan query
-      else if (q.query.trim()) p.set('query', q.query.trim()); else p.set('period', q.period);  // query tidak bisa dengan period
+      if (q.tag) p.set('tag', q.tag);  // tag bisa digabung dengan query
+      if (q.query.trim()) p.set('query', q.query.trim()); else p.set('period', q.period);  // query tidak bisa dengan period
       if (q.types) p.set('types', q.types);
       if (q.base_model) p.set('baseModels', q.base_model);
       if (cursor) p.set('cursor', cursor);
