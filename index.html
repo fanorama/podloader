@@ -277,16 +277,47 @@ createApp({
     },
     compact(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n); },
     has(f) { return this.libNames.has(f.folder + '/' + f.name); },
+    async browseDirect(more) {
+      const q = this.bq, cursor = more ? this.browse.next : null;
+      const p = new URLSearchParams({ limit: 24, sort: q.sort, nsfw: q.nsfw });
+      if (q.query.trim()) p.set('query', q.query.trim()); else p.set('period', q.period);  // query tidak bisa dengan period
+      if (q.types) p.set('types', q.types);
+      if (q.base_model) p.set('baseModels', q.base_model);
+      if (cursor) p.set('cursor', cursor);
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+      let data;
+      try {
+        const res = await fetch(`https://civitai.${q.site}/api/v1/models?${p}`, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error('Civitai HTTP ' + res.status);
+        data = await res.json();
+      } finally { clearTimeout(t); }
+      // buang field besar yang tidak dipakai sebelum dikirim ke server untuk dinormalisasi
+      data.items = (data.items || []).map(m => ({
+        id: m.id, name: m.name, type: m.type, nsfw: m.nsfw, stats: m.stats, creator: m.creator && { username: m.creator.username },
+        modelVersions: (m.modelVersions || []).map(v => ({ id: v.id, name: v.name, baseModel: v.baseModel, publishedAt: v.publishedAt,
+          availability: v.availability, trainedWords: v.trainedWords, images: (v.images || []).slice(0, 1), files: v.files, downloadUrl: v.downloadUrl })),
+      }));
+      return api('/api/browse/normalize', { method: 'POST', body: JSON.stringify({ site: q.site, data }) });
+    },
+    async browseViaServer(more) {
+      const p = new URLSearchParams({ ...this.bq, nsfw: this.bq.nsfw });
+      if (more && this.browse.next) p.set('cursor', this.browse.next);
+      for (const [k, v] of [...p]) if (v === '') p.delete(k);
+      return api('/api/browse?' + p);
+    },
     async search(more = false) {
       if (this.browse.loading) return;
       const b = this.browse;
       b.loading = true; b.err = '';
       if (!more) { b.items = []; b.next = null; }
       try {
-        const p = new URLSearchParams({ ...this.bq, nsfw: this.bq.nsfw });
-        if (more && b.next) p.set('cursor', b.next);
-        for (const [k, v] of [...p]) if (v === '') p.delete(k);
-        const r = await api('/api/browse?' + p);
+        let r;
+        try { r = await this.browseDirect(more); }  // browser -> Civitai langsung (lolos blokir wilayah pod)
+        catch (e1) {
+          console.warn('Browse langsung gagal, pakai server:', e1);
+          try { r = await this.browseViaServer(more); }
+          catch (e2) { throw new Error(e2.message + ' (langsung dari browser juga gagal: ' + e1.message + ')'); }
+        }
         const seen = new Set(b.items.map(m => m.id));
         b.items.push(...r.items.filter(m => !seen.has(m.id)));
         b.next = r.next || null;

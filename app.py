@@ -270,6 +270,33 @@ def thumb_url(img: dict | None) -> dict | None:
             "w": img.get("width"), "h": img.get("height")}
 
 
+def normalize_models(data: dict, base: str) -> dict:
+    """Respons /api/v1/models Civitai -> {items, next} format PodLoader."""
+    items = []
+    for m in data.get("items", []):
+        versions = []
+        for v in m.get("modelVersions", []):
+            files = civitai_files(v.get("files", []), m.get("type"), base, v["id"])
+            if not files:
+                continue
+            versions.append({
+                "id": v["id"], "name": v.get("name", ""), "base": v.get("baseModel", ""),
+                "published": v.get("publishedAt"), "early": v.get("availability") == "EarlyAccess",
+                "words": (v.get("trainedWords") or [])[:12],
+                "thumb": thumb_url((v.get("images") or [None])[0]), "files": files,
+            })
+        if not versions:
+            continue
+        st = m.get("stats") or {}
+        items.append({
+            "id": m["id"], "name": m.get("name", ""), "type": m.get("type"), "nsfw": bool(m.get("nsfw")),
+            "creator": (m.get("creator") or {}).get("username", ""),
+            "downloads": st.get("downloadCount", 0), "likes": st.get("thumbsUpCount", 0),
+            "url": f"{base}/models/{m['id']}", "thumb": versions[0]["thumb"], "versions": versions,
+        })
+    return {"items": items, "next": (data.get("metadata") or {}).get("nextCursor")}
+
+
 @app.get("/api/browse")
 async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded", period: str = "AllTime",
                  base_model: str = "", nsfw: bool = False, site: str = "com", cursor: str = ""):
@@ -309,29 +336,24 @@ async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded"
         data = r.json()
     except ValueError:
         raise HTTPException(502, f"{base} membalas bukan JSON: {r.text[:120]!r}")
-    items = []
-    for m in data.get("items", []):
-        versions = []
-        for v in m.get("modelVersions", []):
-            files = civitai_files(v.get("files", []), m.get("type"), base, v["id"])
-            if not files:
-                continue
-            versions.append({
-                "id": v["id"], "name": v.get("name", ""), "base": v.get("baseModel", ""),
-                "published": v.get("publishedAt"), "early": v.get("availability") == "EarlyAccess",
-                "words": (v.get("trainedWords") or [])[:12],
-                "thumb": thumb_url((v.get("images") or [None])[0]), "files": files,
-            })
-        if not versions:
-            continue
-        st = m.get("stats") or {}
-        items.append({
-            "id": m["id"], "name": m.get("name", ""), "type": m.get("type"), "nsfw": bool(m.get("nsfw")),
-            "creator": (m.get("creator") or {}).get("username", ""),
-            "downloads": st.get("downloadCount", 0), "likes": st.get("thumbsUpCount", 0),
-            "url": f"{base}/models/{m['id']}", "thumb": versions[0]["thumb"], "versions": versions,
-        })
-    return {"items": items, "next": (data.get("metadata") or {}).get("nextCursor")}
+    return normalize_models(data, base)
+
+
+@app.post("/api/browse/normalize")
+async def browse_normalize(request: Request):
+    """Browser memanggil API Civitai langsung (lolos blokir wilayah pod), server hanya
+    mengubah hasilnya ke format PodLoader (tebakan folder dst.)."""
+    body = await request.json()
+    site = body.get("site")
+    if site not in ("com", "red"):
+        raise HTTPException(400, "site tidak valid")
+    data = body.get("data")
+    if not isinstance(data, dict):
+        raise HTTPException(400, "data tidak valid")
+    try:
+        return normalize_models(data, f"https://civitai.{site}")
+    except (KeyError, TypeError, AttributeError):
+        raise HTTPException(400, "format data Civitai tidak dikenali")
 
 
 # ---------- queue / worker ----------

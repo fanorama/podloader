@@ -2,7 +2,7 @@
 
 Web app kecil untuk mendownload model dari **Civitai** (`.com` / `.red`) dan **HuggingFace** langsung ke folder ComfyUI di pod RunPod.
 
-- **Browse Civitai**: cari model langsung di app (filter tipe, base model, urutan, periode, `.com`/`.red`, NSFW), pilih versi & file, lalu download. Panggilan ke Civitai lewat server pakai `CIVITAI_TOKEN`, jadi token tidak sampai ke browser
+- **Browse Civitai**: cari model langsung di app (filter tipe, base model, urutan, periode, `.com`/`.red`, NSFW), pilih versi & file, lalu download. Pencarian dipanggil langsung dari browser ke Civitai (tanpa token, jadi tidak kena blokir wilayah pod seperti HTTP 451 di `.red`); kalau gagal, otomatis lewat server. Download tetap dari pod memakai `CIVITAI_TOKEN`, token tidak pernah sampai ke browser
 - Varian file (bf16, int8, dst.) dari API Civitai, folder model otomatis (bisa diganti)
 - Antrean paralel, resume, retry, verifikasi SHA256, cek sisa ruang volume
 - Library model: lihat & hapus
