@@ -15,9 +15,9 @@ Tab **Browse Civitai** adalah tab default. Cari model, pilih versi & file, lalu 
 - **Pencarian**: kata kunci, tipe (Checkpoint, LoRA, ...), base model, urutan, periode, situs `civitai.com` / `civitai.red`, dan opsi **Cari NSFW**. Periode tidak berlaku untuk pencarian teks (batasan API Civitai).
 - **Tampilan**: Grid, List, atau Tabel (tabel tanpa gambar).
 - **Download**: klik model, pilih versi dan file, atur folder tujuan, lalu **Download yang dipilih**. File yang sudah ada di library ditandai dan tidak bisa dipilih lagi.
-- **Sensor NSFW**: Blur (default), Sembunyikan (gambar tidak dimuat), atau Tampilkan. Judul dan kreator model NSFW ikut disensor. Tombol 👁 di kartu membuka satu gambar saja.
-- **Mode privasi** (tombol atau `Alt+P`): menyensor semua gambar, judul, kreator, dan nama file (modal, antrean, library).
-- **Cara menyensor**: bukan sekadar blur CSS. Teks yang disensor diganti titik (`•••`), jadi aslinya tidak ada di tampilan dan tidak bisa terbuka lewat hover. Gambar yang disensor diperkecil jadi ±12 piksel di browser (dari versi terkecil CDN), dan hanya versi mini itu yang dipasang di halaman. Gambar asli baru dimuat kalau kartunya dibuka dengan 👁.
+- **Sensor NSFW**: Blur (default), Sembunyikan (gambar tidak dimuat), atau Tampilkan. Judul dan kreator model NSFW ikut di-blur. Tombol 👁 di kartu membuka satu gambar saja.
+- **Mode privasi** (tombol atau `Alt+P`): blur semua gambar, judul, kreator, dan nama file (modal, antrean, library).
+- **Buka saat hover** (centang, default aktif): yang di-blur menjadi jelas selama kursor di atas kartu/baris/teks, lalu blur lagi saat kursor pergi (efek fokus / unfokus). Matikan centang ini kalau ingin blur tetap, hanya terbuka lewat 👁. Di layar sentuh (tanpa hover), pakai 👁.
 - Pilihan tampilan & privasi disimpan di `localStorage` browser.
 
 Cara kerja: pencarian dipanggil **langsung dari browser** ke API Civitai tanpa token, lalu hasilnya dirapikan server (tebakan folder). Karena itu tidak kena blokir wilayah pod (HTTP 451 untuk request bertoken dan `.red` dari beberapa region RunPod). Kalau panggilan langsung gagal, otomatis lewat server (`/api/browse`). Download tetap dari pod memakai `CIVITAI_TOKEN`, dan token tidak pernah dikirim ke browser.
