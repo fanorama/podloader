@@ -2,7 +2,8 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
 <title>PodLoader</title>
 <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
 <style>
@@ -42,9 +43,13 @@
   .cat { background:#2a2f3a; color:var(--text); border:0; border-radius:4px; padding:6px 12px; font-size:12px; font-weight:600; text-transform:uppercase; cursor:pointer; }
   .cat:hover { background:#353b49; } .cat.on { background:#3b6fd4; color:#fff; }
   .tagchips { max-height:78px; overflow-y:auto; margin:8px 0 0; } .tagchips.open { max-height:200px; }
-  .hov .chip:hover .sens { filter:none; }
-  .hov .mcard:hover .sens, .hov .lrow:hover .sens, .hov tr:hover .sens, .hov .modal .sens:hover { filter:none; }
-  .hov .mcard:hover img.blur, .hov .lrow:hover img.blur, .hov .modal .pic:hover img.blur { filter:none; transform:none; }
+  /* hanya di perangkat yang benar-benar punya hover; di layar sentuh :hover "nempel" setelah tap dan membuka blur */
+  @media (hover:hover) {
+    .hov .chip:hover .sens { filter:none; }
+    .hov .mcard:hover .sens, .hov .lrow:hover .sens, .hov tr:hover .sens, .hov .modal .sens:hover { filter:none; }
+    .hov .mcard:hover img.blur, .hov .lrow:hover img.blur, .hov .modal .pic:hover img.blur { filter:none; transform:none; }
+  }
+  @media (hover:none) { .hoveropt { display:none !important; } }
   .eye { position:absolute; bottom:6px; right:6px; background:rgba(0,0,0,.65); border:0; color:#fff; padding:2px 8px; border-radius:10px; font-size:13px; cursor:pointer; }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
   .seg button { background:transparent; color:var(--muted); border-radius:0; padding:5px 12px; }
@@ -69,6 +74,95 @@
   .chip { padding:3px 10px; border-radius:14px; border:1px solid var(--line); background:transparent; color:var(--text); font-size:12px; cursor:pointer; }
   .chip.on { background:var(--acc); border-color:var(--acc); }
   a { color:var(--acc); }
+  body.noscroll { overflow:hidden; }
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+
+  /* ===== Mobile ===== */
+  @media (max-width: 640px) {
+    body { -webkit-tap-highlight-color:transparent; }
+    .wrap { padding:12px 12px calc(12px + env(safe-area-inset-bottom)); }
+    h1 { font-size:18px; } .sub { margin-bottom:12px; }
+    .card { padding:12px; border-radius:8px; margin-bottom:12px; }
+    /* 16px mencegah iOS auto-zoom saat input difokus */
+    input, select { font-size:16px; padding:9px 10px; }
+    input[type=checkbox] { width:20px; height:20px; }
+    button { padding:9px 14px; }
+    input.url { min-width:0; }
+    .srch { flex-wrap:nowrap; } .srch button { flex-shrink:0; }
+
+    /* tab: satu baris, lebar rata */
+    .tabs { display:flex; gap:6px; } .tabs button { flex:1; margin:0; padding:9px 6px; font-size:13px; white-space:nowrap; }
+
+    /* filter: grid 2 kolom */
+    .fsel { display:grid; grid-template-columns:1fr 1fr; }
+    .fsel select { max-width:none; width:100%; min-width:0; }
+    .fsel label { padding-left:4px; }
+    .vbar { flex-direction:column; align-items:stretch !important; }
+    .vbar > .row { justify-content:space-between; }
+    .vbar label { flex:1 1 190px; min-width:0; }
+    .vbar select { max-width:none; flex:1; min-width:0; width:100%; }
+    .vbar > button { width:100%; }
+
+    /* kategori & chip: geser horizontal, tidak memakan banyak tinggi */
+    .catbar { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; margin-left:-12px; margin-right:-12px; padding-left:12px; padding-right:12px; scrollbar-width:none; }
+    .catbar::-webkit-scrollbar { display:none; }
+    .cat { flex-shrink:0; padding:8px 12px; }
+    .chip { padding:6px 12px; font-size:13px; }
+    .tagbar input { min-width:0 !important; }
+
+    /* grid kartu: 2 kolom */
+    .grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+    .mcard .info { padding:6px 8px; } .mcard .t { font-size:12.5px; }
+    .mcard .info .muted { font-size:11px; }
+    .eye { padding:6px 10px; font-size:15px; }
+    .lrow .thumb { width:72px; }
+
+    /* tabel -> kartu bertumpuk */
+    table.stack tr:first-child { display:none; }
+    table.stack tr { display:grid; gap:2px 10px; padding:10px 0; border-bottom:1px solid var(--line); align-items:center; }
+    table.stack td { padding:0; border:0; min-width:0; }
+    table.stack .name { word-break:break-word; overflow-wrap:anywhere; }
+
+    /* pilih file: [cek] nama / varian · ukuran / folder */
+    table.ftable tr { grid-template-columns:auto 1fr auto; grid-template-areas:"ck nm nm" "ck lb sz" "ck fd fd"; }
+    table.ftable td:nth-child(1) { grid-area:ck; align-self:start; padding-top:2px; }
+    table.ftable td:nth-child(2) { grid-area:nm; } table.ftable td:nth-child(3) { grid-area:lb; }
+    table.ftable td:nth-child(4) { grid-area:sz; } table.ftable td:nth-child(5) { grid-area:fd; margin-top:4px; }
+    table.ftable select { width:100%; }
+
+    /* antrean: nama + tombol / progres / folder · status */
+    table.jtable tr { grid-template-columns:1fr auto; grid-template-areas:"nm ac" "pg pg" "fd st"; gap:6px 10px; }
+    table.jtable td:nth-child(1) { grid-area:nm; } table.jtable td:nth-child(2) { grid-area:fd; }
+    table.jtable td:nth-child(3) { grid-area:pg; } table.jtable td:nth-child(4) { grid-area:st; justify-self:end; }
+    table.jtable td:nth-child(5) { grid-area:ac; align-self:start; }
+    table.jtable .bar { min-width:0; margin-bottom:2px; }
+
+    /* library: nama + hapus / folder · ukuran */
+    table.ltable tr { grid-template-columns:auto auto 1fr auto; grid-template-areas:"nm nm nm ac" "fd sz . ac"; }
+    table.ltable td:nth-child(1) { grid-area:nm; } table.ltable td:nth-child(2) { grid-area:fd; }
+    table.ltable td:nth-child(3) { grid-area:sz; } table.ltable td:nth-child(4) { grid-area:ac; }
+
+    /* tabel browse: nama / tipe · base · kreator / unduhan · suka · ukuran */
+    table.mt tr { grid-template-columns:repeat(3, auto) 1fr; grid-template-areas:"nm nm nm nm" "ty bs cr cr" "dl lk sz ."; padding:10px 4px; }
+    table.mt td:nth-child(1) { grid-area:nm; font-weight:500; } table.mt td:nth-child(2) { grid-area:ty; }
+    table.mt td:nth-child(3) { grid-area:bs; } table.mt td:nth-child(4) { grid-area:cr; }
+    table.mt td:nth-child(5) { grid-area:dl; } table.mt td:nth-child(6) { grid-area:lk; } table.mt td:nth-child(7) { grid-area:sz; }
+    table.mt td:nth-child(5)::before { content:"↓ "; } table.mt td:nth-child(6)::before { content:"👍 "; }
+    table.mt td:nth-child(4)::before { content:"oleh "; }
+
+    /* modal: layar penuh, tombol tutup & aksi selalu terlihat */
+    .overlay { padding:0; align-items:stretch; }
+    .modal { border-radius:0; border:0; min-height:100%; padding:14px 12px 0; position:relative; max-width:none; }
+    .modal .head { gap:12px; padding-right:40px; }
+    .modal .head h1 { font-size:17px; }
+    .modal .pic { width:92px; }
+    .modal .x { position:absolute; top:10px; right:10px; z-index:2; }
+    .modal .x button { padding:6px 12px; }
+    .modal .chips { max-height:none; flex-wrap:nowrap; overflow-x:auto; }
+    .modal .tchips { flex-wrap:wrap; max-height:84px; overflow-y:auto; }
+    .modal .actions { position:sticky; bottom:0; background:var(--card); padding:10px 0 calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); margin-top:8px !important; }
+    .modal .actions button:first-child { flex:1; }
+  }
 </style>
 </head>
 <body>
@@ -92,7 +186,7 @@
     </div>
 
     <div class="card">
-      <form class="row" @submit.prevent="resolveUrl">
+      <form class="row srch" @submit.prevent="resolveUrl">
         <input class="url" v-model="url" placeholder="Link Civitai (.com/.red), HuggingFace, atau URL langsung">
         <button :disabled="busy || !url">{{ busy ? 'Mengecek...' : 'Cek' }}</button>
       </form>
@@ -100,7 +194,7 @@
 
       <div v-if="found" style="margin-top:12px">
         <div style="margin-bottom:8px"><b>{{ found.title }}</b> <span class="muted">({{ found.source }})</span></div>
-        <table>
+        <table class="stack ftable">
           <tr><th></th><th>File</th><th>Varian</th><th>Ukuran</th><th>Folder</th></tr>
           <tr v-for="f in found.files" :key="f.url + f.name">
             <td><input type="checkbox" v-model="f.pick"></td>
@@ -125,11 +219,11 @@
     </div>
 
     <div class="card" v-if="tab === 'browse'">
-      <form class="row" @submit.prevent="search()">
+      <form class="row srch" @submit.prevent="search()">
         <input class="url" v-model="bq.query" placeholder="Cari model di Civitai (mis. flux, anime, realistic)...">
         <button :disabled="browse.loading">Cari</button>
       </form>
-      <div class="row filters" style="margin-top:8px">
+      <div class="row filters fsel" style="margin-top:8px">
         <select v-model="bq.types" @change="search()">
           <option value="">Semua tipe</option>
           <option v-for="t in browseTypes" :value="t[0]">{{ t[1] }}</option>
@@ -165,7 +259,7 @@
         </div>
         <p class="muted" v-if="tags.err">{{ tags.err }}</p>
       </div>
-      <div class="row filters" style="margin-top:8px; justify-content:space-between">
+      <div class="row filters vbar" style="margin-top:8px; justify-content:space-between">
         <div class="row">
           <div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: prefs.view === v[0]}" @click="prefs.view = v[0]">{{ v[1] }}</button></div>
           <label>Sensor NSFW
@@ -173,7 +267,7 @@
               <option value="blur">Blur</option><option value="hide">Sembunyikan (gambar tidak dimuat)</option><option value="show">Tampilkan</option>
             </select>
           </label>
-          <label title="Blur terbuka saat kursor di atas kartu/teks"><input type="checkbox" v-model="prefs.hoverReveal"> Buka saat hover</label>
+          <label class="hoveropt" title="Blur terbuka saat kursor di atas kartu/teks"><input type="checkbox" v-model="prefs.hoverReveal"> Buka saat hover</label>
         </div>
         <button :class="{ghost: !prefs.privacy}" @click="prefs.privacy = !prefs.privacy" title="Pintasan: Alt+P">🙈 Mode privasi: {{ prefs.privacy ? 'ON' : 'off' }}</button>
       </div>
@@ -210,7 +304,7 @@
           </div>
         </div>
       </div>
-      <table class="mt" v-else style="margin-top:14px">
+      <table class="mt stack" v-else style="margin-top:14px">
         <tr><th>Nama</th><th>Tipe</th><th>Base</th><th>Kreator</th><th>↓</th><th>👍</th><th>Ukuran</th></tr>
         <tr class="clk" v-for="m in browse.items" :key="m.id" @click="openModel(m)">
           <td class="name"><span :class="{sens: sensText(m)}">{{ m.name }}</span> <span class="tag" v-if="m.nsfw">NSFW</span></td>
@@ -241,15 +335,15 @@
             <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ sel.creator || '?' }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
             <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
             <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
-            <div class="chips" style="max-height:none; margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
+            <div class="chips tchips" style="max-height:none; margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
           </div>
-          <div><button class="ghost" @click="sel = null">✕</button></div>
+          <div class="x"><button class="ghost" @click="sel = null" aria-label="Tutup">✕</button></div>
         </div>
         <div class="chips">
           <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i">{{ v.name }}<span v-if="v.base"> · {{ v.base }}</span></button>
         </div>
         <p class="err" v-if="ver.early">Early Access: download bisa gagal kalau akun Civitai belum punya akses.</p>
-        <table>
+        <table class="stack ftable">
           <tr><th></th><th>File</th><th>Varian</th><th>Ukuran</th><th>Folder</th></tr>
           <tr v-for="f in ver.files" :key="f.url + f.name">
             <td><input type="checkbox" v-model="f.pick" :disabled="has(f)"></td>
@@ -259,7 +353,7 @@
             <td><select v-model="f.folder"><option v-for="d in meta.folders" :value="d">{{ d }}</option></select></td>
           </tr>
         </table>
-        <div class="row" style="margin-top:12px">
+        <div class="row actions" style="margin-top:12px">
           <button @click="enqueueSel" :disabled="!ver.files.some(f => f.pick && !has(f))">Download yang dipilih</button>
           <button class="ghost" @click="sel = null">Tutup</button>
           <span class="muted" v-if="addMsg">{{ addMsg }}</span>
@@ -269,7 +363,7 @@
 
     <div class="card" v-if="tab === 'jobs'">
       <p class="muted" v-if="!jobs.length">Belum ada download.</p>
-      <table v-else>
+      <table class="stack jtable" v-else>
         <tr><th>File</th><th>Folder</th><th>Progres</th><th>Status</th><th></th></tr>
         <tr v-for="j in jobs" :key="j.id">
           <td class="name"><span :class="{sens: prefs.privacy}">{{ j.filename }}</span><div class="err" v-if="j.error">{{ j.error }}</div></td>
@@ -286,7 +380,7 @@
 
     <div class="card" v-if="tab === 'lib'">
       <input v-model="filter" placeholder="Filter..." style="margin-bottom:8px; width:100%">
-      <table>
+      <table class="stack ltable">
         <tr><th>File</th><th>Folder</th><th>Ukuran</th><th></th></tr>
         <tr v-for="m in libFiltered" :key="m.folder + m.name">
           <td class="name"><span :class="{sens: prefs.privacy}">{{ m.name }}</span></td>
@@ -492,6 +586,7 @@ createApp({
     },
   },
   watch: {
+    sel(v) { document.body.classList.toggle('noscroll', !!v); },
     prefs: { deep: true, handler(p) { try { localStorage.setItem('podloader.prefs', JSON.stringify(p)); } catch (e) {} if (p.privacy) this.revealed.clear(); } },
   },
   mounted() {
