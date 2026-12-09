@@ -307,10 +307,8 @@ async def browse(query: str = "", types: str = "", sort: str = "Most Downloaded"
     params: dict = {"limit": 24, "sort": sort if sort in BROWSE_SORTS else "Most Downloaded", "nsfw": str(nsfw).lower()}
     query, tag = query.strip(), tag.strip()[:100]
     if tag:
-        params["tag"] = tag  # tag tidak bisa digabung dengan pencarian teks (query kosong -> 0 hasil)
-        if period in BROWSE_PERIODS:
-            params["period"] = period
-    elif query:
+        params["tag"] = tag  # tag bisa digabung dengan pencarian teks
+    if query:
         params["query"] = query  # pencarian teks tidak mendukung filter period
     elif period in BROWSE_PERIODS:
         params["period"] = period
