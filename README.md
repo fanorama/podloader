@@ -2,11 +2,25 @@
 
 Web app kecil untuk mendownload model dari **Civitai** (`.com` / `.red`) dan **HuggingFace** langsung ke folder ComfyUI di pod RunPod.
 
-- **Browse Civitai**: cari model langsung di app (filter tipe, base model, urutan, periode, `.com`/`.red`, NSFW), pilih versi & file, lalu download. Pencarian dipanggil langsung dari browser ke Civitai (tanpa token, jadi tidak kena blokir wilayah pod seperti HTTP 451 di `.red`); kalau gagal, otomatis lewat server. Download tetap dari pod memakai `CIVITAI_TOKEN`, token tidak pernah sampai ke browser
+- **Browse Civitai**: cari model langsung di app, tanpa buka Civitai dulu (lihat bagian di bawah)
 - Varian file (bf16, int8, dst.) dari API Civitai, folder model otomatis (bisa diganti)
 - Antrean paralel, resume, retry, verifikasi SHA256, cek sisa ruang volume
 - Library model: lihat & hapus
 - Login password (cookie)
+
+## Browse Civitai
+
+Tab **Browse Civitai** adalah tab default. Cari model, pilih versi & file, lalu download ke folder ComfyUI.
+
+- **Pencarian**: kata kunci, tipe (Checkpoint, LoRA, ...), base model, urutan, periode, situs `civitai.com` / `civitai.red`, dan opsi **Cari NSFW**. Periode tidak berlaku untuk pencarian teks (batasan API Civitai).
+- **Tampilan**: Grid, List, atau Tabel (tabel tanpa gambar).
+- **Download**: klik model, pilih versi dan file, atur folder tujuan, lalu **Download yang dipilih**. File yang sudah ada di library ditandai dan tidak bisa dipilih lagi.
+- **Sensor NSFW**: Blur (default), Sembunyikan (gambar tidak dimuat), atau Tampilkan. Judul dan kreator model NSFW ikut disensor. Tombol 👁 di kartu membuka satu gambar saja.
+- **Mode privasi** (tombol atau `Alt+P`): menyensor semua gambar, judul, kreator, dan nama file (modal, antrean, library).
+- **Cara menyensor**: bukan sekadar blur CSS. Teks yang disensor diganti titik (`•••`), jadi aslinya tidak ada di tampilan dan tidak bisa terbuka lewat hover. Gambar yang disensor diperkecil jadi ±12 piksel di browser (dari versi terkecil CDN), dan hanya versi mini itu yang dipasang di halaman. Gambar asli baru dimuat kalau kartunya dibuka dengan 👁.
+- Pilihan tampilan & privasi disimpan di `localStorage` browser.
+
+Cara kerja: pencarian dipanggil **langsung dari browser** ke API Civitai tanpa token, lalu hasilnya dirapikan server (tebakan folder). Karena itu tidak kena blokir wilayah pod (HTTP 451 untuk request bertoken dan `.red` dari beberapa region RunPod). Kalau panggilan langsung gagal, otomatis lewat server (`/api/browse`). Download tetap dari pod memakai `CIVITAI_TOKEN`, dan token tidak pernah dikirim ke browser.
 
 ## Pasang di RunPod
 

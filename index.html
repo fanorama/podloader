@@ -35,7 +35,7 @@
   .thumb { position:relative; aspect-ratio:2/3; background:#12151c; overflow:hidden; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   img.blur { filter:blur(22px); transform:scale(1.15); }
-  .sens { filter:blur(6px); user-select:none; }
+  .sens { color:var(--muted); letter-spacing:1px; user-select:none; }
   .eye { position:absolute; bottom:6px; right:6px; background:rgba(0,0,0,.65); border:0; color:#fff; padding:2px 8px; border-radius:10px; font-size:13px; cursor:pointer; }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
   .seg button { background:transparent; color:var(--muted); border-radius:0; padding:5px 12px; }
@@ -155,14 +155,14 @@
       <div class="grid" v-if="prefs.view === 'grid'">
         <div class="mcard" v-for="m in browse.items" :key="m.id" @click="openModel(m)">
           <div class="thumb">
-            <img v-if="m.thumb && imgMode(m, m.thumb) !== 'hide'" :src="m.thumb.url" loading="lazy" referrerpolicy="no-referrer" :class="{blur: imgMode(m, m.thumb) === 'blur'}" @error="m.thumb = null">
+            <img v-if="m.thumb && imgMode(m, m.thumb) !== 'hide'" :src="imgSrc(m, m.thumb)" loading="lazy" referrerpolicy="no-referrer" :class="{blur: imgMode(m, m.thumb) === 'blur'}" @error="m.thumb = null">
             <div v-else class="noimg">{{ m.thumb ? '🔒 disembunyikan' : 'no preview' }}</div>
             <span class="badge">{{ m.type }}</span>
             <span class="badge r" v-if="m.nsfw">NSFW</span>
             <button class="eye" v-if="m.thumb && baseMode(m, m.thumb) !== 'show'" @click.stop="toggleReveal(m.id)" title="Tampilkan / sembunyikan">{{ revealed.has(m.id) ? '🙈' : '👁' }}</button>
           </div>
           <div class="info">
-            <div class="t" :class="{sens: sensText(m)}">{{ m.name }}</div>
+            <div class="t" :class="{sens: sensText(m)}">{{ vis(m, m.name) }}</div>
             <div class="muted">{{ m.versions[0].base }} · ↓ {{ compact(m.downloads) }} · 👍 {{ compact(m.likes) }}</div>
           </div>
         </div>
@@ -170,15 +170,15 @@
       <div class="list" v-else-if="prefs.view === 'list'">
         <div class="lrow" v-for="m in browse.items" :key="m.id" @click="openModel(m)">
           <div class="thumb">
-            <img v-if="m.thumb && imgMode(m, m.thumb) !== 'hide'" :src="m.thumb.url" loading="lazy" referrerpolicy="no-referrer" :class="{blur: imgMode(m, m.thumb) === 'blur'}" @error="m.thumb = null">
+            <img v-if="m.thumb && imgMode(m, m.thumb) !== 'hide'" :src="imgSrc(m, m.thumb)" loading="lazy" referrerpolicy="no-referrer" :class="{blur: imgMode(m, m.thumb) === 'blur'}" @error="m.thumb = null">
             <div v-else class="noimg">{{ m.thumb ? '🔒 disembunyikan' : 'no preview' }}</div>
             <span class="badge">{{ m.type }}</span>
             <span class="badge r" v-if="m.nsfw">NSFW</span>
             <button class="eye" v-if="m.thumb && baseMode(m, m.thumb) !== 'show'" @click.stop="toggleReveal(m.id)" title="Tampilkan / sembunyikan">{{ revealed.has(m.id) ? '🙈' : '👁' }}</button>
           </div>
           <div class="body">
-            <div class="t" :class="{sens: sensText(m)}">{{ m.name }} <span class="tag" v-if="m.nsfw">NSFW</span></div>
-            <div class="muted">{{ m.type }} · {{ m.versions[0].base }} · oleh <span :class="{sens: sensText(m)}">{{ m.creator || '?' }}</span></div>
+            <div class="t" :class="{sens: sensText(m)}">{{ vis(m, m.name) }} <span class="tag" v-if="m.nsfw">NSFW</span></div>
+            <div class="muted">{{ m.type }} · {{ m.versions[0].base }} · oleh <span :class="{sens: sensText(m)}">{{ vis(m, m.creator || '?') }}</span></div>
             <div class="muted">↓ {{ compact(m.downloads) }} · 👍 {{ compact(m.likes) }} · {{ m.versions.length }} versi · {{ fmt(primarySize(m)) }}</div>
           </div>
         </div>
@@ -186,10 +186,10 @@
       <table class="mt" v-else style="margin-top:14px">
         <tr><th>Nama</th><th>Tipe</th><th>Base</th><th>Kreator</th><th>↓</th><th>👍</th><th>Ukuran</th></tr>
         <tr class="clk" v-for="m in browse.items" :key="m.id" @click="openModel(m)">
-          <td class="name"><span :class="{sens: sensText(m)}">{{ m.name }}</span> <span class="tag" v-if="m.nsfw">NSFW</span></td>
+          <td class="name"><span :class="{sens: sensText(m)}">{{ vis(m, m.name) }}</span> <span class="tag" v-if="m.nsfw">NSFW</span></td>
           <td class="muted">{{ m.type }}</td>
           <td class="muted">{{ m.versions[0].base }}</td>
-          <td class="muted"><span :class="{sens: sensText(m)}">{{ m.creator || '?' }}</span></td>
+          <td class="muted"><span :class="{sens: sensText(m)}">{{ vis(m, m.creator || '?') }}</span></td>
           <td class="muted">{{ compact(m.downloads) }}</td>
           <td class="muted">{{ compact(m.likes) }}</td>
           <td class="muted">{{ fmt(primarySize(m)) }}</td>
@@ -205,27 +205,27 @@
       <div class="modal">
         <div class="head">
           <div class="pic">
-            <img v-if="ver.thumb && imgMode(sel, ver.thumb) !== 'hide'" :src="ver.thumb.url" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" :class="{blur: imgMode(sel, ver.thumb) === 'blur'}" @error="ver.thumb = null">
+            <img v-if="ver.thumb && imgMode(sel, ver.thumb) !== 'hide'" :src="imgSrc(sel, ver.thumb)" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" :class="{blur: imgMode(sel, ver.thumb) === 'blur'}" @error="ver.thumb = null">
             <div v-else class="noimg" style="height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px">{{ ver.thumb ? '🔒 disembunyikan' : 'no preview' }}</div>
             <button class="eye" v-if="ver.thumb && baseMode(sel, ver.thumb) !== 'show'" @click.stop="toggleReveal(sel.id)" title="Tampilkan / sembunyikan">{{ revealed.has(sel.id) ? '🙈' : '👁' }}</button>
           </div>
           <div style="flex:1; min-width:0">
-            <h1 style="word-break:break-word" :class="{sens: sensText(sel)}">{{ sel.name }}</h1>
-            <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ sel.creator || '?' }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
+            <h1 style="word-break:break-word" :class="{sens: sensText(sel)}">{{ vis(sel, sel.name) }}</h1>
+            <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ vis(sel, sel.creator || '?') }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
             <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
-            <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
+            <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: <span :class="{sens: sensText(sel)}">{{ vis(sel, ver.words.join(', ')) }}</span></div>
           </div>
           <div><button class="ghost" @click="sel = null">✕</button></div>
         </div>
         <div class="chips">
-          <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i">{{ v.name }}<span v-if="v.base"> · {{ v.base }}</span></button>
+          <button class="chip" v-for="(v, i) in sel.versions" :key="v.id" :class="{on: i === verIdx}" @click="verIdx = i">{{ vis(sel, v.name) }}<span v-if="v.base"> · {{ v.base }}</span></button>
         </div>
         <p class="err" v-if="ver.early">Early Access: download bisa gagal kalau akun Civitai belum punya akses.</p>
         <table>
           <tr><th></th><th>File</th><th>Varian</th><th>Ukuran</th><th>Folder</th></tr>
           <tr v-for="f in ver.files" :key="f.url + f.name">
             <td><input type="checkbox" v-model="f.pick" :disabled="has(f)"></td>
-            <td class="name"><span :class="{sens: prefs.privacy}">{{ f.name }}</span><div class="muted" v-if="has(f)">sudah ada di library</div></td>
+            <td class="name"><span :class="{sens: prefs.privacy}">{{ prefs.privacy ? mask(f.name) : f.name }}</span><div class="muted" v-if="has(f)">sudah ada di library</div></td>
             <td class="muted">{{ f.label }}</td>
             <td class="muted">{{ fmt(f.size) }}</td>
             <td><select v-model="f.folder"><option v-for="d in meta.folders" :value="d">{{ d }}</option></select></td>
@@ -244,7 +244,7 @@
       <table v-else>
         <tr><th>File</th><th>Folder</th><th>Progres</th><th>Status</th><th></th></tr>
         <tr v-for="j in jobs" :key="j.id">
-          <td class="name"><span :class="{sens: prefs.privacy}">{{ j.filename }}</span><div class="err" v-if="j.error">{{ j.error }}</div></td>
+          <td class="name"><span :class="{sens: prefs.privacy}">{{ prefs.privacy ? mask(j.filename) : j.filename }}</span><div class="err" v-if="j.error">{{ j.error }}</div></td>
           <td class="muted">{{ j.folder }}</td>
           <td>
             <div class="bar"><div :style="{width: pct(j) + '%'}"></div></div>
@@ -261,7 +261,7 @@
       <table>
         <tr><th>File</th><th>Folder</th><th>Ukuran</th><th></th></tr>
         <tr v-for="m in libFiltered" :key="m.folder + m.name">
-          <td class="name"><span :class="{sens: prefs.privacy}">{{ m.name }}</span></td>
+          <td class="name"><span :class="{sens: prefs.privacy}">{{ prefs.privacy ? mask(m.name) : m.name }}</span></td>
           <td class="muted">{{ m.folder }}</td>
           <td class="muted">{{ fmt(m.size) }}</td>
           <td><button class="danger" @click="removeModel(m)">Hapus</button></td>
@@ -273,6 +273,8 @@
 
 <script>
 const { createApp } = Vue;
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const pixPending = new Set();
 function loadPrefs() {
   const d = { view: 'grid', nsfwMode: 'blur', privacy: false };
   try {
@@ -292,7 +294,7 @@ async function api(path, opts = {}) {
 }
 createApp({
   data: () => ({ authed: false, pw: '', loginErr: '', url: '', busy: false, resolveErr: '', found: null, addMsg: '',
-                 jobs: [], lib: {}, meta: { folders: [] }, tab: 'browse', filter: '', timer: null, prefs: loadPrefs(), revealed: new Set(), views: [['grid', '▦ Grid'], ['list', '☰ List'], ['table', '▤ Tabel']],
+                 jobs: [], lib: {}, meta: { folders: [] }, tab: 'browse', filter: '', timer: null, prefs: loadPrefs(), revealed: new Set(), pix: {}, views: [['grid', '▦ Grid'], ['list', '☰ List'], ['table', '▤ Tabel']],
                  bq: { query: '', types: '', base_model: '', sort: 'Most Downloaded', period: 'AllTime', site: 'com', nsfw: false },
                  browse: { items: [], next: null, loading: false, err: '' }, searched: false, sel: null, verIdx: 0,
                  browseTypes: [['Checkpoint','Checkpoint'],['LORA','LoRA'],['LoCon','LyCORIS'],['DoRA','DoRA'],['TextualInversion','Embedding'],
@@ -346,6 +348,29 @@ createApp({
       const nsfw = m.nsfw || (t && t.nsfw);
       if (nsfw && this.prefs.nsfwMode !== 'show') return this.prefs.nsfwMode;
       return this.prefs.privacy ? 'blur' : 'show';
+    },
+    // Teks tersensor tidak dirender sama sekali (diganti titik), jadi tidak bisa dibuka lewat hover/CSS.
+    mask(s) { return Array.from(String(s == null ? '' : s)).slice(0, 60).map(c => /\s/.test(c) ? c : '•').join(''); },
+    vis(m, s) { return this.sensText(m) ? this.mask(s) : s; },
+    // Gambar tersensor hanya berupa versi ~12px (dibuat ulang di canvas); detail asli tidak pernah masuk ke halaman.
+    imgSrc(m, t) {
+      if (this.imgMode(m, t) === 'show') return t.url;
+      const p = this.pix[t.url];
+      if (p === undefined && !pixPending.has(t.url)) { pixPending.add(t.url); this.makePix(t.url); }
+      return p || BLANK;
+    },
+    makePix(url) {
+      const img = new Image(); img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer';
+      img.onload = () => {
+        try {
+          const w = 12, h = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          this.pix[url] = c.toDataURL('image/png');
+        } catch (e) { this.pix[url] = BLANK; }
+      };
+      img.onerror = () => { this.pix[url] = BLANK; };
+      img.src = url.replace(/width=\d+/, 'width=64');  // CDN: versi terkecil (96px)
     },
     imgMode(m, t) { return this.revealed.has(m.id) ? 'show' : this.baseMode(m, t); },
     sensText(m) { return !this.revealed.has(m.id) && (this.prefs.privacy || (m.nsfw && this.prefs.nsfwMode !== 'show')); },
