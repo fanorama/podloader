@@ -282,7 +282,7 @@ def normalize_models(data: dict, base: str) -> dict:
             versions.append({
                 "id": v["id"], "name": v.get("name", ""), "base": v.get("baseModel", ""),
                 "published": v.get("publishedAt"), "early": v.get("availability") == "EarlyAccess",
-                "words": (v.get("trainedWords") or [])[:12],
+                "words": [w for w in (v.get("trainedWords") or []) if isinstance(w, str) and w.strip()][:30],
                 "thumb": thumb_url((v.get("images") or [None])[0]), "files": files,
             })
         if not versions:
