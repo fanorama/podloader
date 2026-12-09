@@ -69,7 +69,11 @@
   .overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-start; justify-content:center; padding:4vh 12px; overflow:auto; z-index:10; }
   .modal { background:var(--card); border:1px solid var(--line); border-radius:12px; max-width:760px; width:100%; padding:18px; }
   .modal .head { display:flex; gap:14px; }
-  .modal .pic { width:130px; flex-shrink:0; aspect-ratio:2/3; border-radius:8px; overflow:hidden; background:#12151c; position:relative; }
+  .modal .pic { width:130px; flex-shrink:0; align-self:flex-start; aspect-ratio:2/3; border-radius:8px; overflow:hidden; background:#12151c; position:relative; }
+  .modal .pic img { width:100%; height:100%; object-fit:cover; display:block; position:relative; }
+  .modal .pic .noimg { height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
+  .modal .pic .backdrop { display:none; }
+  .modal .chip { white-space:nowrap; } .modal .tchips { max-height:none; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; max-height:96px; overflow-y:auto; }
   .chip { padding:3px 10px; border-radius:14px; border:1px solid var(--line); background:transparent; color:var(--text); font-size:12px; cursor:pointer; }
   .chip.on { background:var(--acc); border-color:var(--acc); }
@@ -153,13 +157,23 @@
     /* modal: layar penuh, tombol tutup & aksi selalu terlihat */
     .overlay { padding:0; align-items:stretch; }
     .modal { border-radius:0; border:0; min-height:100%; padding:14px 12px 0; position:relative; max-width:none; }
-    .modal .head { gap:12px; padding-right:40px; }
-    .modal .head h1 { font-size:17px; }
-    .modal .pic { width:92px; }
-    .modal .x { position:absolute; top:10px; right:10px; z-index:2; }
-    .modal .x button { padding:6px 12px; }
-    .modal .chips { max-height:none; flex-wrap:nowrap; overflow-x:auto; }
-    .modal .tchips { flex-wrap:wrap; max-height:84px; overflow-y:auto; }
+    /* gambar di atas selebar layar, tinggi mengikuti rasio asli (maks ~60% layar), info di bawahnya */
+    .modal { padding-top:0; }
+    .modal .head { flex-direction:column; gap:10px; margin:0 -12px; }
+    .modal .head .info { padding:0 12px; }
+    .modal .head h1 { font-size:18px; padding-right:4px; }
+    .modal .pic { width:100%; aspect-ratio:auto; border-radius:0; display:flex; justify-content:center; align-items:center; min-height:160px; max-height:62vh; max-height:62svh; }
+    .modal .pic img { width:auto; height:auto; max-width:100%; max-height:62vh; max-height:62svh; object-fit:contain; z-index:1; }
+    .modal .pic img.backdrop { display:block; position:absolute; inset:-30px; width:calc(100% + 60px); height:calc(100% + 60px); max-width:none; max-height:none; object-fit:cover; filter:blur(28px) brightness(.55); z-index:0; }
+    .modal .pic .noimg { height:160px; width:100%; }
+    .modal .pic .eye { z-index:2; bottom:10px; right:10px; padding:7px 12px; }
+    .modal .x { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; z-index:20; }
+    .modal .x button { padding:7px 13px; background:rgba(0,0,0,.6); border-color:rgba(255,255,255,.18); backdrop-filter:blur(6px); }
+    /* chip tag & versi: satu baris yang bisa digeser, teks tidak terpotong per huruf */
+    .modal .chips { max-height:none; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-left:-12px; margin-right:-12px; padding:0 12px; }
+    .modal .chips::-webkit-scrollbar { display:none; }
+    .modal .chip { flex-shrink:0; }
+    .modal .tchips { margin:10px -12px 0 !important; }
     .modal .actions { position:sticky; bottom:0; background:var(--card); padding:10px 0 calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); margin-top:8px !important; }
     .modal .actions button:first-child { flex:1; }
   }
@@ -326,16 +340,17 @@
       <div class="modal">
         <div class="head">
           <div class="pic">
-            <img v-if="ver.thumb && imgMode(sel, ver.thumb) !== 'hide'" :src="ver.thumb.url" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" :class="{blur: imgMode(sel, ver.thumb) === 'blur'}" @error="ver.thumb = null">
-            <div v-else class="noimg" style="height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px">{{ ver.thumb ? '🔒 disembunyikan' : 'no preview' }}</div>
+            <img class="backdrop" v-if="ver.thumb && imgMode(sel, ver.thumb) === 'show'" :src="ver.thumb.url" referrerpolicy="no-referrer" alt="" aria-hidden="true">
+            <img v-if="ver.thumb && imgMode(sel, ver.thumb) !== 'hide'" :src="ver.thumb.url" referrerpolicy="no-referrer" :class="{blur: imgMode(sel, ver.thumb) === 'blur'}" @error="ver.thumb = null">
+            <div v-else class="noimg">{{ ver.thumb ? '🔒 disembunyikan' : 'no preview' }}</div>
             <button class="eye" v-if="ver.thumb && baseMode(sel, ver.thumb) !== 'show'" @click.stop="toggleReveal(sel.id)" title="Tampilkan / sembunyikan">{{ revealed.has(sel.id) ? '🙈' : '👁' }}</button>
           </div>
-          <div style="flex:1; min-width:0">
+          <div class="info" style="flex:1; min-width:0">
             <h1 style="word-break:break-word" :class="{sens: sensText(sel)}">{{ sel.name }}</h1>
             <div class="muted">{{ sel.type }} · oleh <span :class="{sens: sensText(sel)}">{{ sel.creator || '?' }}</span> · ↓ {{ compact(sel.downloads) }} · 👍 {{ compact(sel.likes) }}</div>
             <div style="margin-top:6px"><a :href="sel.url" target="_blank" rel="noopener noreferrer">Buka di Civitai ↗</a></div>
             <div class="muted" style="margin-top:8px" v-if="ver.words && ver.words.length">Trigger: {{ ver.words.join(', ') }}</div>
-            <div class="chips tchips" style="max-height:none; margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
+            <div class="chips tchips" style="margin:8px 0 0" v-if="sel.tags && sel.tags.length"><button class="chip" v-for="t in sel.tags" :key="t" @click="pickTag(t)" title="Filter dengan tag ini"><span :class="{sens: sensText(sel)}">#{{ t }}</span></button></div>
           </div>
           <div class="x"><button class="ghost" @click="sel = null" aria-label="Tutup">✕</button></div>
         </div>
